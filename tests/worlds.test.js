@@ -6,7 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { openWorld, newDimension, listWorlds, browse, OVERWORLD, NETHER, END } = require('../src/worlds');
+const { spawn } = require('child_process');
+const { openWorld, newDimension, listWorlds, browse, isInUse, OVERWORLD, NETHER, END } = require('../src/worlds');
 const { buildPlan } = require('../src/plan');
 const H = require('./helpers');
 
@@ -112,6 +113,36 @@ test('a dimension on another drive is found through its link', async (t) => {
   region(w, 'dimensions', 'minecraft', 'overworld', 'region'); region(dir, 'elsewhere', 'region');
   try { fs.symlinkSync(path.join(dir, 'elsewhere'), path.join(w, 'dimensions', 'minecraft', 'the_nether'), 'junction'); } catch { t.skip('links are not allowed here'); return; }
   assert.deepEqual(ids(await openWorld(w)), [OVERWORLD, NETHER]);
+});
+
+/** Holds session.lock like the game does, from another process. Resolves to a function that lets go, or null. */
+function holdLock(file) {
+  const [cmd, args] = process.platform === 'win32'
+    ? ['powershell', ['-NoProfile', '-Command', `$f = [IO.File]::Open('${file}', 'Open', 'ReadWrite', 'ReadWrite, Delete'); $f.Lock(0, [long]::MaxValue); 'ready'; [Console]::In.ReadLine()`]]
+    : ['python3', ['-c', 'import fcntl, sys\nf = open(sys.argv[1], "r+b")\nfcntl.lockf(f, fcntl.LOCK_EX)\nprint("ready", flush=True)\nsys.stdin.readline()', file]];
+  return new Promise((resolve) => {
+    const child = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'ignore'] });
+    child.on('error', () => resolve(null));
+    child.stdin.on('error', () => {});
+    child.on('exit', () => resolve(null));
+    child.stdout.once('data', () => resolve(() => new Promise((gone) => { child.once('exit', gone); child.stdin.end('\n'); })));
+  });
+}
+
+test('a world that is open in the game is noticed and left alone', async (t) => {
+  const w = H.makeWorld(path.join(H.tempDir(t), 'w')), lock = path.join(w, 'session.lock');
+  region(w, 'region');
+  assert.equal(await isInUse(w), false);
+  fs.writeFileSync(lock, '\u2603');
+  assert.equal(await isInUse(w), false, 'the file alone means nothing, it always stays behind');
+  const release = await holdLock(lock);
+  if (!release) { t.skip('no way to lock a file here'); return; }
+  try {
+    assert.equal(await isInUse(w), true);
+    const { warnings } = await buildPlan({ format: 2, target: { path: w }, dims: { [OVERWORLD]: { layers: [] } } }, openWorld);
+    assert.deepEqual(warnings.map((x) => [x.level, x.code]), [['block', 'in-use']]);
+  } finally { await release(); }
+  assert.equal(await isInUse(w), false);
 });
 
 test('lists and the folder browser find worlds', async (t) => {
