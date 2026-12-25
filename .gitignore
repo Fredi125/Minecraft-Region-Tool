@@ -1,15 +1,22 @@
-### Node
+# Node
 node_modules/
+npm-debug.log*
 
-### Windows
-# Windows thumbnail cache files
+# Release archives
+*.zip
+
+# Never commit anybody's worlds
+*.mca
+*.mcc
+level.dat*
+session.lock
+*.layout.json
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
 Thumbs.db
-
-# Folder config file
 [Dd]esktop.ini
-
-# Recycle Bin used on file shares
 $RECYCLE.BIN/
-
-# Windows shortcuts
 *.lnk

@@ -1,12 +1,20 @@
 {
   "name": "mc-region-tool",
-  "version": "1.0.0",
-  "description": "Minecraft region file placement editor",
+  "version": "2.0.0",
+  "description": "Merge, move, trim and repair Minecraft: Java Edition worlds on a visual map. Runs on your own computer.",
+  "keywords": ["minecraft", "java-edition", "world", "merge", "region", "mca", "anvil", "chunk", "map-editor"],
+  "license": "MIT",
+  "author": "Fredi125",
+  "homepage": "https://github.com/Fredi125/Minecraft-Region-Tool#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/Fredi125/Minecraft-Region-Tool.git" },
+  "bugs": { "url": "https://github.com/Fredi125/Minecraft-Region-Tool/issues" },
   "main": "server.js",
+  "bin": { "mc-region-tool": "server.js" },
+  "files": ["server.js", "src/", "public/", "start.bat", "start.sh", "start.command", "LICENSE", "README.md", "CHANGELOG.md"],
+  "engines": { "node": ">=18" },
   "scripts": {
-    "start": "node server.js"
-  },
-  "dependencies": {
-    "express": "^4.18.2"
+    "start": "node server.js",
+    "test": "node --test",
+    "package": "node scripts/package.js"
   }
 }
