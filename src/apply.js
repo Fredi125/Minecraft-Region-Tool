@@ -141,7 +141,7 @@ async function commit(world, id, ops, fresh, { layouts, ...details }, onProgress
   }
   const before = await manifests(world);
   const manifest = {
-    format: 1, id, seq: 1 + (before.length ? before[0].seq : 0), here: id, there: before.length ? before[0].here : `start-${id}`, at: new Date().toISOString(), tool: version, ...details, layouts: folders,
+    format: 1, id, seq: 1 + (before.length ? before[0].seq : 0), here: id, there: await stateOf(world, before) || `start-${id}`, at: new Date().toISOString(), tool: version, ...details, layouts: folders,
     ops: steps.map(({ dim, kind, file, action, after }) => ({ dim, kind, file, action, after })),
   };
   const backup = toolDir(world, 'backups', id);
@@ -161,6 +161,7 @@ async function commit(world, id, ops, fresh, { layouts, ...details }, onProgress
       if (s.action !== 'delete') await move(toolDir(world, fresh, s.stored), s.live);
       onProgress(i + 1, steps.length);
     }
+    await writeJson(toolDir(world, 'state.json'), { at: manifest.here });
     await patiently(() => fsp.unlink(toolDir(world, 'journal.json')));
   } catch (e) {
     if (!begun) {
@@ -215,9 +216,9 @@ async function rollback(world) {
   const j = await pending(world);
   if (!j) return { recovered: false, aside: 0 };
   const backup = toolDir(world, 'backups', j.id);
-  let ops = [], layouts;
+  let ops = [], layouts, there;
   // No manifest: nothing was moved yet, or everything is back and only the clean-up was cut short.
-  try { ({ ops, layouts } = JSON.parse(await fsp.readFile(path.join(backup, 'manifest.json'), 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  try { ({ ops, layouts, there } = JSON.parse(await fsp.readFile(path.join(backup, 'manifest.json'), 'utf8'))); } catch (e) { if (e.code !== 'ENOENT') throw e; }
   const places = new Map();
   const staged = j.fresh.startsWith('staging/'); // staging is thrown away below, a backup is not
   let aside = 0;
@@ -243,10 +244,19 @@ async function rollback(world) {
     }
     if (hasKept) await move(kept, live);
   }
+  if (there) await writeJson(toolDir(world, 'state.json'), { at: there });
+  if (await holdsFiles(path.join(backup, 'files'))) throw new Error('some files are still in the backup'); // cannot happen, but this is not the place to rely on that
   await fsp.rm(backup, CLEAN);
   if (staged) await fsp.rm(toolDir(world, 'staging'), CLEAN);
   await patiently(() => fsp.unlink(toolDir(world, 'journal.json')));
   return { recovered: true, aside };
+}
+
+async function holdsFiles(dir) {
+  for (const e of await fsp.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    if (e.isDirectory() ? await holdsFiles(path.join(dir, e.name)) : !e.name.endsWith('.part')) return true;
+  }
+  return false;
 }
 
 // ── Applying a plan ──────────────────────────────────────────────────────────
@@ -368,27 +378,34 @@ async function readManifest(world, id) {
   } catch { throw new WorldError('That backup cannot be read.'); }
 }
 
-/** All readable manifests, newest first. They count up, because a clock can be set back. */
-async function manifests(world) {
+/**
+ * All readable manifests, newest first. They count up, because a clock can be set back.
+ * An undo takes over the files of the backup it came from. That one is then removed, but
+ * after a crash at the wrong moment it can still be there, empty, and is left out here.
+ */
+async function manifests(world, spent = false) {
   let ids;
   try { ids = (await fsp.readdir(toolDir(world, 'backups'))).filter((n) => ID.test(n)); } catch { return []; }
   const all = [];
   for (const id of ids) try { all.push(await readManifest(world, id)); } catch { /* not one of ours, or damaged */ }
-  return all.sort((x, y) => y.seq - x.seq);
+  const replaced = new Set(all.map((m) => m.replaces).filter(Boolean));
+  return all.filter((m) => replaced.has(m.id) === spent).sort((x, y) => y.seq - x.seq);
+}
+async function removeSpent(world) {
+  for (const m of await manifests(world, true)) await fsp.rm(toolDir(world, 'backups', m.id), CLEAN).catch(() => {}); // does no harm if it stays
 }
 
 /**
- * An undo takes over the files of the backup it came from. That one is then removed,
- * but after a crash at the wrong moment it can still be there, empty.
+ * The state the world is in. It is written down on its own, because the newest backup
+ * may be missing: someone could have deleted its folder by hand.
  */
-const spentIn = (all) => new Set(all.map((m) => m.replaces).filter(Boolean));
-async function removeSpent(world) {
-  for (const id of spentIn(await manifests(world))) if (ID.test(id)) await fsp.rm(toolDir(world, 'backups', id), CLEAN).catch(() => {}); // history() ignores it anyway
+async function stateOf(world, all) {
+  try { const { at } = JSON.parse(await fsp.readFile(toolDir(world, 'state.json'), 'utf8')); if (typeof at === 'string') return at; } catch { /* then the newest change tells */ }
+  return all.length ? all[0].here : null;
 }
 
-/** Finds ways through the history. The world is always at the `here` end of the newest change. */
-function treeOf(all) {
-  const at = all.length ? all[0].here : null;
+/** Finds ways through the history, starting at the state `at`. */
+function treeOf(all, at) {
   /** Which change was walked along to reach each state, starting at `from` and not using `without`. */
   const explore = (from, without) => {
     const via = new Map([[from, null]]);
@@ -402,7 +419,6 @@ function treeOf(all) {
   };
   const reached = explore(at);
   return {
-    at,
     /** The changes to walk along, in this order, to get to the other end of `m`. `m` is the last. Null if there is no way. */
     pathTo(m) {
       if (!reached.has(m.there)) return null;
@@ -421,9 +437,7 @@ function treeOf(all) {
  * `playedSince`, the regions the game has saved again since the tool last wrote them.
  */
 async function history(world) {
-  const read = await manifests(world), spent = spentIn(read);
-  const all = read.filter((m) => !spent.has(m.id));
-  const tree = treeOf(all), judged = new Set(), out = [];
+  const all = await manifests(world), tree = treeOf(all, await stateOf(world, all)), judged = new Set(), out = [];
   for (const m of all) {
     let playedSince = 0;
     const places = new Map();
@@ -470,7 +484,7 @@ async function undo(world, id, onProgress = () => {}) {
   await removeSpent(world);
   const all = await manifests(world), goal = all.find((m) => m.id === id);
   if (!goal) throw new WorldError('Unknown backup.');
-  const way = treeOf(all).pathTo(goal);
+  const way = treeOf(all, await stateOf(world, all)).pathTo(goal);
   if (!way) throw new WorldError('This change cannot be undone any more, because a later backup it depends on is missing.');
   let steps = 0;
   for (const m of way) {
@@ -514,7 +528,7 @@ async function forget(world, id) {
   await removeSpent(world);
   const all = await manifests(world), m = all.find((o) => o.id === id);
   if (!m) throw new WorldError('Unknown backup.');
-  for (const o of [...treeOf(all).beyond(m).reverse(), m]) await fsp.rm(toolDir(world, 'backups', o.id), CLEAN);
+  for (const o of [...treeOf(all, await stateOf(world, all)).beyond(m).reverse(), m]) await fsp.rm(toolDir(world, 'backups', o.id), CLEAN);
   await tidy(world);
 }
 
@@ -522,8 +536,8 @@ async function forget(world, id) {
 async function tidy(world) {
   const empty = async (dir) => { try { await fsp.rmdir(dir); return true; } catch (e) { return e.code === 'ENOENT'; } };
   if (!await empty(toolDir(world, 'backups'))) return;
-  if ((await fsp.readdir(toolDir(world)).catch(() => [])).every((n) => n === 'README.txt')) {
-    await fsp.rm(toolDir(world, 'README.txt'), { force: true });
+  if ((await fsp.readdir(toolDir(world)).catch(() => [])).every((n) => n === 'README.txt' || n === 'state.json')) {
+    for (const n of ['README.txt', 'state.json']) await fsp.rm(toolDir(world, n), { force: true });
     await empty(toolDir(world));
   }
 }

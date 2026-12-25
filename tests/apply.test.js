@@ -206,6 +206,18 @@ test('every earlier state stays within reach, in any order', async (t) => {
   assert.equal(H.fingerprint(s.target), states.get('other'));
 });
 
+test('a backup folder deleted by hand never leads to a mixture', async (t) => {
+  const s = setup(t), world = () => openWorld(s.target), folder = (id) => A.toolDir({ path: s.target }, 'backups', id);
+  const one = (await apply(project(s.target, [layer(s.source, { ox: 320 })]))).id, two = (await apply(project(s.target, [layer(s.source)]))).id, after = H.fingerprint(s.target);
+  fs.rmSync(folder(two), { recursive: true });
+  assert.deepEqual((await A.history(await world())).map((e) => [e.id, e.path]), [[one, null]]);
+  await assert.rejects(async () => A.undo(await world(), one), /a later backup it depends on is missing/); assert.equal(H.fingerprint(s.target), after);
+  // New changes work as usual, and the unreachable one can still be deleted.
+  const { id } = await apply(project(s.target, [layer(s.source, { ox: 640 })]));
+  await A.undo(await world(), id); assert.equal(H.fingerprint(s.target), after);
+  await A.forget(await world(), one); assert.deepEqual((await A.history(await world())).map((e) => e.kind), ['undo']);
+});
+
 test('any walk through the history leads where it should', async (t) => {
   const s = setup(t), world = () => openWorld(s.target), states = new Map();
   let seed = 7;
@@ -372,7 +384,8 @@ test('a crash right after an undo does not confuse the history', async (t) => {
   await A.undo(await openWorld(s.target), second.id);
   assert.equal(H.fingerprint(s.target), between);
   fs.mkdirSync(old); fs.copyFileSync(path.join(kept, 'manifest.json'), path.join(old, 'manifest.json')); // as if the clean-up had not happened
-  assert.deepEqual((await A.history(await openWorld(s.target))).map((e) => e.kind), ['undo', 'apply']);
+  const now = await A.history(await openWorld(s.target));
+  assert.deepEqual(now.map((e) => e.kind), ['undo', 'apply']); assert.deepEqual(now.map((e) => e.beyond.length), [0, 0], 'deleting one would not take others along');
   await A.undo(await openWorld(s.target), first.id);
   assert.ok(mark(s.target, 320, 0) === null && fs.existsSync(old) === false);
 });

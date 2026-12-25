@@ -20,7 +20,7 @@ It runs on your computer and opens in your browser. Every change can be undone.
 ## Get started
 
 1. Install [Node.js](https://nodejs.org), version 18 or newer. It is free. Nothing else is needed.
-2. Download the latest version from the **Releases** page and unpack it.
+2. Download the latest version from the **Releases** page and unpack it. If there is none yet, use **Code, Download ZIP**.
 3. Start it:
    - **Windows:** double-click `start.bat`
    - **macOS:** double-click `start.command`. If macOS refuses to open it, type `sh ` in Terminal, drag `start.sh` into the window and press Enter.
@@ -82,7 +82,7 @@ Some things to expect:
 
 Mixing versions is fine as long as you open the result with the newest version involved, or a later one. To convert all chunks at once instead of one by one, use **Edit World, Optimize World** in the game, or start a server once with `--forceUpgrade`.
 
-**How this was checked.** Merges of real region files from 2013 and from versions 1.8.9 to 1.21.1 were read back with an unrelated library, which found every block entity, mob, tick and structure reference where it should be. The layout and format of 26.x are tested with generated worlds only. If something looks wrong in your world, [please say so](https://github.com/Fredi125/Minecraft-Region-Tool/issues).
+**How this was checked.** Real region files from 2013 and from versions 1.8.9 to 1.21.1 were merged and read back with an unrelated library, which found every chest, mob, tick and structure reference where it should be. The separate mob and village files of newer versions, and the layout of 26.x, are tested with generated worlds only. The automatic tests run on Windows, macOS and Linux, but they do not start the game itself. If something looks wrong in your world, please open an issue.
 
 ## Is my world safe?
 

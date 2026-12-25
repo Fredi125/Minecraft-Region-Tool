@@ -10,7 +10,7 @@
   "bugs": { "url": "https://github.com/Fredi125/Minecraft-Region-Tool/issues" },
   "main": "server.js",
   "bin": { "mc-region-tool": "server.js" },
-  "files": ["server.js", "src/", "public/", "start.bat", "start.sh", "start.command", "LICENSE", "README.md", "CHANGELOG.md"],
+  "files": ["server.js", "src/", "public/", "start.bat", "start.sh", "start.command", "docs/", "LICENSE", "README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md"],
   "engines": { "node": ">=18" },
   "scripts": {
     "start": "node server.js",

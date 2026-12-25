@@ -93,6 +93,7 @@ History: undo, undo and adjust, redo          POST /api/undo
 ```
 <world>/region-tool/
   journal.json                 exists only while files are being swapped
+  state.json                   which state of the history the world is in
   staging/<id>/<dim>/<kind>/   new files, checked before the swap
   backups/<id>/manifest.json   what was done, and the project it was done with
   backups/<id>/files/<dim>/<kind>/r.x.z.mca
@@ -164,7 +165,7 @@ Terrain, mobs and villages of one chunk always come from the **same layer**. Unf
 The order in 3 and 5 matters. A backup without a journal is always complete, and one without a manifest has not moved a single file.
 
 - Undo is the same procedure with a backup as the source, so it can be undone too.
-- **The history is a tree, not a stack.** Each change is an edge between two states, `here` and `there`; its backup holds the files that lead to `there`. The world is at the `here` end of the newest change. Undoing walks along the edge and turns it around. To reach a state further away, `treeOf().pathTo()` gives the edges to walk along, and only those. Deleting a backup also deletes what can only be reached through it (`beyond()`).
+- **The history is a tree, not a stack.** Each change is an edge between two states, `here` and `there`; its backup holds the files that lead to `there`. The world is at the state named in `state.json`, normally the `here` end of the newest change. Undoing walks along the edge and turns it around. To reach a state further away, `treeOf().pathTo()` gives the edges to walk along, and only those. Deleting a backup also deletes what can only be reached through it (`beyond()`).
 - Nothing outside `region-tool/` is ever deleted, only moved into a backup. The one exception is a file that exists twice, byte for byte, after a crash while copying between two drives.
 - Files that the game saved after a crash go to `set-aside/` when the old state is restored. `after` tells whether a file is still the one the tool wrote.
 - An error is always reported as an error, also when the user has clicked Cancel in the meantime.
