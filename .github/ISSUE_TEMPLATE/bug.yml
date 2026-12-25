@@ -1,0 +1,34 @@
+name: Something went wrong
+description: A world came out wrong, or the tool misbehaved
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        If a world came out wrong, do not play in it yet. Open **History** in the tool and choose **Undo**.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect, and what did you get instead?
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of the tool (see About), of Minecraft for each world, and your operating system.
+      placeholder: Tool 2.0.0, target world 1.21.4, added world 1.16.5, Windows 11
+    validations:
+      required: true
+  - type: input
+    id: mods
+    attributes:
+      label: Mods
+      description: Only if the worlds were played with mods. The loader and any mods that seem involved.
+  - type: textarea
+    id: output
+    attributes:
+      label: Messages
+      description: Error messages from the page or from the window the tool runs in. Remove folder names you want to keep private.
+      render: text

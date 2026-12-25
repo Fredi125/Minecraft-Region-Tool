@@ -1,0 +1,11 @@
+name: An idea
+description: Something the tool should do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to do with your world?
+      description: The goal helps more than a particular button. How do you manage today?
+    validations:
+      required: true
